@@ -52,6 +52,8 @@ else
 }
 
 app.UseCors("AllowFrontend");
+app.UseDefaultFiles(); // Automatically serves wwwroot/index.html at "/"
+app.UseStaticFiles();  // Enables serving static HTML/CSS/JS from wwwroot
 app.UseAuthorization();
 app.MapControllers();
 app.Run();
