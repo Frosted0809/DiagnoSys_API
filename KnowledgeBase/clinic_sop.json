@@ -1,0 +1,26 @@
+[
+  {
+    "id": "SOP-CBC-01",
+    "title": "Complete Blood Count (CBC) Reference Ranges",
+    "tags": [ "cbc", "blood", "hemoglobin", "wbc", "rbc", "platelets", "hematocrit" ],
+    "content": "Standard adult reference ranges: Hemoglobin (Male: 13.5-17.5 g/dL, Female: 12.0-15.5 g/dL), WBC (4.5-11.0 x10^9/L), RBC (Male: 4.5-5.9, Female: 4.1-5.1 x10^12/L), Platelets (150-450 x10^9/L). No fasting is required for a standard CBC. Turnaround time is 2 to 4 hours."
+  },
+  {
+    "id": "SOP-URI-01",
+    "title": "Urinalysis Reference Ranges & Collection SOP",
+    "tags": [ "urinalysis", "urine", "ph", "protein", "glucose", "color", "clarity" ],
+    "content": "Normal urine appearance is pale yellow and clear, pH 4.5-8.0, specific gravity 1.005-1.030, with negative glucose, ketones, blood, nitrites, and leukocyte esterase. Collect a midstream clean-catch specimen in a sterile container and submit within 1 hour of collection."
+  },
+  {
+    "id": "SOP-FEC-01",
+    "title": "Fecalysis Guidelines & Reference Findings",
+    "tags": [ "fecalysis", "stool", "parasite", "ova", "occult", "consistency" ],
+    "content": "Normal findings show brown, formed stool with no ova, cysts, parasites, or occult blood detected. Avoid barium, bismuth, or mineral oil 48 hours prior to collection. Deliver sample within 2 hours."
+  },
+  {
+    "id": "SOP-GEN-01",
+    "title": "Clinic Turnaround, Billing & Release Policy",
+    "tags": [ "payment", "billing", "release", "hours", "fasting", "policy", "turnaround" ],
+    "content": "Routine lab results (CBC, Urinalysis, Fecalysis) are released within 2 to 4 hours once payment status is settled. Official medical interpretation must always be performed by a licensed physician; lab summaries are informational only."
+  }
+]

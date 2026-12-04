@@ -12,6 +12,7 @@ namespace DiagnoSys_API.DTOs
         [Range(0.01, 1000000.00, ErrorMessage = "Amount must be greater than 0.")]
         public decimal AmountPaid { get; set; }
 
+        // may whoopsie pala ako dito 13 Characters basta di kasya bank transfer
         [Required(ErrorMessage = "Payment method is required.")]
         [RegularExpression("^(Cash|Card|GCash|Bank Transfer|Insurance)$", ErrorMessage = "Method must be Cash, Card, GCash, Bank Transfer, or Insurance.")]
         public string PaymentMethod { get; set; } = "Cash";

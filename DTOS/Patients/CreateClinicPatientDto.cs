@@ -4,9 +4,6 @@ namespace DiagnoSys_API.DTOs
 {
     public class CreateClinicPatientDto
     {
-        [Required(ErrorMessage = "Patient ID is required")]
-        [StringLength(10, ErrorMessage = "Patient ID can't exceed 10 characters")]
-        public string PatientId { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "First name is required")]
         [StringLength(50)]

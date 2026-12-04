@@ -5,6 +5,6 @@
         public int TestId { get; set; }
         public string TestName { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
-        public decimal StandardPrice { get; set; }
+        public decimal Price { get; set; }
     }
 }

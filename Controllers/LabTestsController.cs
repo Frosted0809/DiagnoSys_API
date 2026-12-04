@@ -1,6 +1,7 @@
 ﻿using AutoMapper;
 using DiagnoSys_API.Data;
 using DiagnoSys_API.DTOs;
+using DiagnoSys_API.Enums;
 using DiagnoSys_API.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,8 +25,6 @@ namespace DiagnoSys_API.Controllers
         [HttpGet]
         public async Task<ActionResult<IEnumerable<LabTestDto>>> GetLabTests()
         {
-            // .Include() pulls in the related Patient and Test data automatically
-            //kung meren Related na Patient at Test data sya sa sql hahatakin sa get
             var orders = await _context.LabTests
                 .Include(o => o.Patient)
                 .Include(o => o.Test)
@@ -53,6 +52,35 @@ namespace DiagnoSys_API.Controllers
             return Ok(_mapper.Map<LabTestDto>(order));
         }
 
+        // GET: api/LabTests/5/result-info
+        // Pattern 2: Resolves specialized result routing for known tests and falls back gracefully for future DB tests
+        [HttpGet("{id}/result-info")]
+        public async Task<IActionResult> GetLabTestResultInfo(int id)
+        {
+            var order = await _context.LabTests
+                .Include(o => o.Test)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(o => o.OrderId == id);
+
+            if (order == null)
+            {
+                return NotFound(new { message = $"Order with ID {id} not found." });
+            }
+
+            var testType = (LabTestType)order.TestId;
+            var hasResultRecorded = await HasSpecializedResultAsync(order.OrderId, testType);
+
+            return Ok(new
+            {
+                order.OrderId,
+                order.TestId,
+                TestDisplayName = testType.ToDisplayName(order.Test?.TestName), // Verify TestName property in LabTestCatalog.cs
+                HasSpecializedResultTable = testType.HasSpecializedTable(),
+                HasResultRecorded = hasResultRecorded,
+                ResultEndpoint = testType.GetResultEndpoint()
+            });
+        }
+
         // POST: api/LabTests
         [HttpPost]
         public async Task<ActionResult<LabTestDto>> CreateLabTest(CreateLabTestDto createDto)
@@ -62,16 +90,18 @@ namespace DiagnoSys_API.Controllers
                 return BadRequest(ModelState);
             }
 
-            // 1. Validate Foreign Keys exist
-            // checheck nya lng yung Foreign Keys kung meron dahil sa await at Async
+            // 1. Validate Foreign Keys against the database (allows future catalog tests automatically)
             var patientExists = await _context.ClinicPatients.AnyAsync(p => p.PatientId == createDto.PatientId);
             if (!patientExists)
             {
                 return BadRequest(new { message = $"Patient with ID '{createDto.PatientId}' does not exist." });
             }
 
-            var testExists = await _context.LabTestCatalogs.AnyAsync(t => t.TestId == createDto.TestId);
-            if (!testExists)
+            var catalogItem = await _context.LabTestCatalogs
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.TestId == createDto.TestId);
+
+            if (catalogItem == null)
             {
                 return BadRequest(new { message = $"Test Catalog item with ID {createDto.TestId} does not exist." });
             }
@@ -89,6 +119,7 @@ namespace DiagnoSys_API.Controllers
             var createdOrder = await _context.LabTests
                 .Include(o => o.Patient)
                 .Include(o => o.Test)
+                .AsNoTracking()
                 .FirstOrDefaultAsync(o => o.OrderId == order.OrderId);
 
             return CreatedAtAction(nameof(GetLabTest), new { id = order.OrderId }, _mapper.Map<LabTestDto>(createdOrder));
@@ -120,10 +151,22 @@ namespace DiagnoSys_API.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteLabTest(int id)
         {
-            var order = await _context.LabTests.FirstOrDefaultAsync(o => o.OrderId == id);
+            var order = await _context.LabTests
+                .Include(o => o.Test)
+                .FirstOrDefaultAsync(o => o.OrderId == id);
+
             if (order == null)
             {
                 return NotFound(new { message = $"Order with ID {id} not found." });
+            }
+
+            var testType = (LabTestType)order.TestId;
+            if (await HasSpecializedResultAsync(order.OrderId, testType))
+            {
+                return BadRequest(new
+                {
+                    message = $"Cannot delete Order #{id} because it already has a recorded {testType.ToDisplayName(order.Test?.TestName)} result."
+                });
             }
 
             _context.LabTests.Remove(order);
@@ -134,12 +177,20 @@ namespace DiagnoSys_API.Controllers
             }
             catch (DbUpdateException)
             {
-                // This catches the SQL Server error if related records (Cbc, Payments, etc.) exist
-                //sasalo lng sya kung may error sa sql server na may related na records sa cbc payments na meron gawa
+                // Fallback safety net for payments or any future result tables added to SQL Server
                 return BadRequest(new { message = "Cannot delete this order because it has associated test results or payments." });
             }
 
             return NoContent();
         }
+
+        // Centralized Pattern 2 lookup: eliminates scattered magic-number checks across controllers
+        private Task<bool> HasSpecializedResultAsync(int orderId, LabTestType testType) => testType switch
+        {
+            LabTestType.Cbc => _context.Cbcs.AnyAsync(c => c.OrderId == orderId),
+            LabTestType.Urinalysis => _context.Urinalyses.AnyAsync(u => u.OrderId == orderId), // Verify DbSet name in DiagnoSysDbContext.cs
+            LabTestType.Fecalysis => _context.Fecalyses.AnyAsync(f => f.OrderId == orderId),   // Verify DbSet name in DiagnoSysDbContext.cs
+            _ => Task.FromResult(false)
+        };
     }
 }

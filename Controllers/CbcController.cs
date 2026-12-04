@@ -1,6 +1,7 @@
 ﻿using AutoMapper;
 using DiagnoSys_API.Data;
 using DiagnoSys_API.DTOs;
+using DiagnoSys_API.Enums;
 using DiagnoSys_API.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -55,6 +56,7 @@ namespace DiagnoSys_API.Controllers
             return Ok(_mapper.Map<CbcDto>(result));
         }
 
+        //New Changes in POST of CBC APi / enforce (int)LabTestType.Cbc
         // POST: api/Cbc
         [HttpPost]
         public async Task<ActionResult<CbcDto>> CreateCbc(CreateCbcDto createDto)
@@ -64,16 +66,27 @@ namespace DiagnoSys_API.Controllers
                 return BadRequest(ModelState);
             }
 
-            // Validate that the Order exists
-            //checheck lng kung meron order na nagawa o mero na
-            var orderExists = await _context.LabTests.AnyAsync(o => o.OrderId == createDto.OrderId);
-            if (!orderExists)
+            // 1. Validate that the Order exists and matches the CBC test type
+            var order = await _context.LabTests
+                .Include(o => o.Test)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(o => o.OrderId == createDto.OrderId);
+
+            if (order == null)
             {
                 return BadRequest(new { message = $"Order with ID {createDto.OrderId} does not exist." });
             }
 
-            // Check if this order already has a CBC result (1-to-1 relationship)
-            // kung yung cbc result may relationship na sa iba entity
+            if (order.TestId != (int)LabTestType.Cbc)
+            {
+                var actualTestName = ((LabTestType)order.TestId).ToDisplayName(order.Test?.TestName);
+                return BadRequest(new
+                {
+                    message = $"Order #{createDto.OrderId} is registered for '{actualTestName}' (TestId: {order.TestId}), not {LabTestType.Cbc.ToDisplayName()}."
+                });
+            }
+
+            // 2. Check if this order already has a CBC result (1-to-1 relationship)
             var alreadyExists = await _context.Cbcs.AnyAsync(c => c.OrderId == createDto.OrderId);
             if (alreadyExists)
             {
@@ -87,12 +100,13 @@ namespace DiagnoSys_API.Controllers
             _context.Cbcs.Add(cbc);
             await _context.SaveChangesAsync();
 
-            // Return the full DTO with nested order info
+            // 3. Return the full DTO with nested order info
             var created = await _context.Cbcs
                 .Include(c => c.Order)
                     .ThenInclude(o => o.Patient)
                 .Include(c => c.Order)
                     .ThenInclude(o => o.Test)
+                .AsNoTracking()
                 .FirstOrDefaultAsync(c => c.CbcId == cbc.CbcId);
 
             return CreatedAtAction(nameof(GetCbc), new { id = cbc.CbcId }, _mapper.Map<CbcDto>(created));

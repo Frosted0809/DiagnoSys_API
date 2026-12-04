@@ -1,9 +1,10 @@
 ﻿using AutoMapper;
+using DiagnoSys_API.Data;
+using DiagnoSys_API.DTOs;
+using DiagnoSys_API.Models;
+using DiagnoSys_API.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using DiagnoSys_API.Data;
-using DiagnoSys_API.Models;
-using DiagnoSys_API.DTOs;
 
 namespace DiagnoSys_API.Controllers
 {
@@ -13,69 +14,87 @@ namespace DiagnoSys_API.Controllers
     {
         private readonly DiagnoSysDbContext _context;
         private readonly IMapper _mapper;
+        private readonly IPatientIdGenerator _patientIdGenerator;
 
-        public ClinicPatientsController(DiagnoSysDbContext context, IMapper mapper)
+        public ClinicPatientsController(
+            DiagnoSysDbContext context,
+            IMapper mapper,
+            IPatientIdGenerator patientIdGenerator)
         {
             _context = context;
             _mapper = mapper;
+            _patientIdGenerator = patientIdGenerator;
         }
 
-        // GET: api/clinicpatients
+        // GET: api/ClinicPatients
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<ClinicPatientDto>>> GetPatients()
+        public async Task<ActionResult<IEnumerable<ClinicPatientDto>>> GetClinicPatients()
         {
-            var patients = await _context.ClinicPatients.AsNoTracking().ToListAsync();
-            var dtos = _mapper.Map<IEnumerable<ClinicPatientDto>>(patients);
-            return Ok(dtos);
+            var patients = await _context.ClinicPatients
+                .AsNoTracking()
+                .ToListAsync();
+
+            return Ok(_mapper.Map<IEnumerable<ClinicPatientDto>>(patients));
         }
 
-        // GET: api/clinicpatients/PAT-001
+        // GET: api/ClinicPatients/PAT-001
         [HttpGet("{id}")]
-        public async Task<ActionResult<ClinicPatientDto>> GetPatient(string id)
+        public async Task<ActionResult<ClinicPatientDto>> GetClinicPatient(string id)
         {
-            var patient = await _context.ClinicPatients.AsNoTracking()
+            var patient = await _context.ClinicPatients
+                .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.PatientId == id);
 
             if (patient == null)
             {
-                return NotFound(new { message = $"Patient with ID {id} not found." });
+                return NotFound(new { message = $"Patient with ID '{id}' not found." });
             }
 
-            var dto = _mapper.Map<ClinicPatientDto>(patient);
-            return Ok(dto);
+            return Ok(_mapper.Map<ClinicPatientDto>(patient));
         }
 
-        // POST: api/clinicpatients
+        // POST: api/ClinicPatients
         [HttpPost]
-        public async Task<ActionResult<ClinicPatientDto>> CreatePatient(CreateClinicPatientDto createDto)
+        public async Task<ActionResult<ClinicPatientDto>> CreateClinicPatient(CreateClinicPatientDto createDto)
         {
             if (!ModelState.IsValid)
             {
                 return BadRequest(ModelState);
             }
 
-            var exists = await _context.ClinicPatients.AnyAsync(p => p.PatientId == createDto.PatientId);
-            if (exists)
+            const int maxRetries = 3;
+
+            for (int attempt = 1; attempt <= maxRetries; attempt++)
             {
-                return Conflict(new { message = $"Patient ID {createDto.PatientId} already exists." });
+                var patient = _mapper.Map<ClinicPatient>(createDto);
+                patient.PatientId = await _patientIdGenerator.GenerateNextIdAsync();
+                patient.CreatedAt = DateTime.UtcNow;
+                patient.UpdatedAt = DateTime.UtcNow;
+
+                _context.ClinicPatients.Add(patient);
+
+                try
+                {
+                    await _context.SaveChangesAsync();
+
+                    return CreatedAtAction(
+                        nameof(GetClinicPatient),
+                        new { id = patient.PatientId },
+                        _mapper.Map<ClinicPatientDto>(patient));
+                }
+                catch (DbUpdateException) when (attempt < maxRetries)
+                {
+                    // Detach conflicted entity so the next attempt recalculates a fresh PAT-### ID
+                    _context.Entry(patient).State = EntityState.Detached;
+                }
             }
 
-            var patient = _mapper.Map<ClinicPatient>(createDto);
-            patient.RegisteredAt = DateTime.Now;
-            patient.CreatedAt = DateTime.Now;
-            patient.UpdatedAt = DateTime.Now;
-
-            _context.ClinicPatients.Add(patient);
-            await _context.SaveChangesAsync();
-
-            var resultDto = _mapper.Map<ClinicPatientDto>(patient);
-
-            return CreatedAtAction(nameof(GetPatient), new { id = patient.PatientId }, resultDto);
+            return Conflict(new { message = "Could not generate a unique Patient ID due to concurrent requests. Please try again." });
         }
 
-        // PUT: api/clinicpatients/PAT-001
+        // PUT: api/ClinicPatients/PAT-001
         [HttpPut("{id}")]
-        public async Task<IActionResult> UpdatePatient(string id, UpdateClinicPatientDto updateDto)
+        public async Task<IActionResult> UpdateClinicPatient(string id, UpdateClinicPatientDto updateDto)
         {
             if (!ModelState.IsValid)
             {
@@ -83,35 +102,40 @@ namespace DiagnoSys_API.Controllers
             }
 
             var patient = await _context.ClinicPatients.FirstOrDefaultAsync(p => p.PatientId == id);
-
             if (patient == null)
             {
-                return NotFound(new { message = $"Patient with ID {id} not found." });
+                return NotFound(new { message = $"Patient with ID '{id}' not found." });
             }
 
             _mapper.Map(updateDto, patient);
-            patient.UpdatedAt = DateTime.Now;
+            patient.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
-
             return NoContent();
         }
 
-        // DELETE: api/clinicpatients/PAT-001
+        // DELETE: api/ClinicPatients/PAT-001
         [HttpDelete("{id}")]
-        public async Task<IActionResult> DeletePatient(string id)
+        public async Task<IActionResult> DeleteClinicPatient(string id)
         {
             var patient = await _context.ClinicPatients.FirstOrDefaultAsync(p => p.PatientId == id);
-
             if (patient == null)
             {
-                return NotFound(new { message = $"Patient with ID {id} not found." });
+                return NotFound(new { message = $"Patient with ID '{id}' not found." });
             }
 
             _context.ClinicPatients.Remove(patient);
-            await _context.SaveChangesAsync();
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                return BadRequest(new { message = "Cannot delete this patient because they have associated lab orders or records." });
+            }
 
             return NoContent();
         }
     }
-} 
+}
