@@ -17,8 +17,12 @@ builder.Services.AddDbContext<DiagnoSysDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddAutoMapper(cfg => cfg.AddProfile<MappingProfile>());
+builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IPatientIdGenerator, PatientIdGenerator>();
-builder.Services.AddHttpClient<IClinicRagService, ClinicRagService>(); // <-- Place Rag Service for AI
+builder.Services.AddHttpClient<IClinicRagService, ClinicRagService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(45);
+});
 
 // Allow your upcoming frontend (Vite: 5173, React/Next: 3000, Blazor: 5000/7000)
 builder.Services.AddCors(options =>
